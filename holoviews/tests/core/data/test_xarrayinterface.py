@@ -578,6 +578,25 @@ class ImageElement_XArrayInterfaceTests(BaseImageElementInterfaceTests):
         assert time_vals[0] == pd.Timestamp("2000-01-01")
         assert time_vals[-1] == pd.Timestamp("2000-01-02")
 
+    def test_select_datetime_slice(self):
+        t = (
+            np.arange(100, dtype=np.int64) * 20_000 + 1_700_000_000_000_000_000
+        ).astype("datetime64[ns]")
+        ds = xr.Dataset(
+            {"y": ("time", np.arange(100, dtype=np.float32))},
+            coords={"time": t},
+        )
+        curve = hv.Curve(ds, "time", "y")
+        for lo, hi in [
+            (t[10], t[20]),
+            (t[10].astype("datetime64[us]"), t[20].astype("datetime64[us]")),
+            (pd.Timestamp(t[10]), pd.Timestamp(t[20])),
+            (pd.Timestamp(t[10]).to_pydatetime(), pd.Timestamp(t[20]).to_pydatetime()),
+        ]:
+            sliced = curve[slice(lo, hi)]
+            assert len(sliced) == 10
+            assert sliced.dimension_values("time")[-1] == t[19]
+
 
 @xr_skip
 class RGBElement_XArrayInterfaceTests(BaseRGBElementInterfaceTests):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 import sys
 import types
 
@@ -20,6 +21,23 @@ XARRAY_VERSION = _no_import_version("xarray")
 
 def is_cupy(array):
     return cp and isinstance(array, cp.ndarray)
+
+
+def _slice_upper(upper, dim_vals):
+    if upper is None:
+        return None
+    if isinstance(upper, np.datetime64):
+        unit = (
+            np.datetime_data(dim_vals.dtype)[0]
+            if dim_vals.dtype.kind == "M"
+            else np.datetime_data(upper.dtype)[0]
+        )
+        return upper - np.timedelta64(1, unit)
+    if isinstance(upper, dt.datetime):
+        if hasattr(upper, "nanosecond") and dim_vals.dtype.kind == "M":
+            return upper - np.timedelta64(1, np.datetime_data(dim_vals.dtype)[0])
+        return upper - dt.timedelta(microseconds=1)
+    return upper - sys.float_info.epsilon * 10
 
 
 class XArrayInterface(GridInterface):
@@ -635,8 +653,7 @@ class XArrayInterface(GridInterface):
                 validated[dim] = list(v)
             elif isinstance(v, tuple):
                 dim_vals = dataset.data[k].values
-                upper = None if v[1] is None else v[1] - sys.float_info.epsilon * 10
-                v = v[0], upper
+                v = v[0], _slice_upper(v[1], dim_vals)
                 if dtype_kind(dim_vals) not in "OSU" and np.all(dim_vals[1:] < dim_vals[:-1]):
                     # If coordinates are inverted invert slice
                     v = v[::-1]
